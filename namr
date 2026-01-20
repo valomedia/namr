@@ -1,0 +1,212 @@
+#!/usr/bin/env bash
+
+#
+# Copyright (c) 2026
+# valo.media GmbH
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+
+#
+# namr
+# namr
+#
+# This script will give you names for your projects.
+#
+
+#
+# Constants
+#
+
+# Command line usage error
+#
+EX_USAGE=64
+
+#
+# Settings
+#
+
+# Name of the wordlist with allowed vowels.
+#
+vowels="vowels.txt"
+
+# Name of the wordlist with the allowed consonants.
+#
+consonants="consonants.txt"
+
+# Name of the wordlist with the allowed combinations of consonants.
+#
+# This file may not exist, in which case only single consonants will be used in
+# the generated words.
+#
+multi_consonants="multi_consonants.txt"
+
+# Name of the wordlist with the allowed vowels to start the names with.
+#
+initial_vowels="initial_vowels.txt"
+
+# Name of the wordlist with the allowed consonants to start the names with.
+#
+initial_consonants="initial_consonants.txt"
+
+#
+# Options
+#
+
+# Globs that match nothing, expand to nothing.
+#
+shopt -s nullglob
+
+# Use additional globs.
+#
+shopt -s extglob
+
+# Pipes exit with their last non-zero exit code.
+#
+set -o pipefail
+
+#
+# Heredocs
+#
+
+# The help text.
+#
+read -r -d '' help << EOF
+
+Generate suggestions for project names.
+
+Usage:
+
+    namr [<initial>]
+
+Description:
+
+    This script will generate pronounceable names for things. To change the
+    sound of the names, you can edit ${vowels}, ${consonants},
+    ${multi_consonants}, ${initial_vowels}, and ${initial_consonants}, to modify
+    allowed vowels, consonants, consonant combinations, and vowels and
+    consonants to start the name with, respectively. You can remove
+    ${multi_consonants} entirely to force strict alternation between vowels and
+    consonants.
+
+    You can optionally specify the letter to start the names with on
+    the command line. If you do this, all suggestions will start with the same
+    letter and ${initial_vowels} and ${initial_consonants} will be ignored
+    completely.
+
+    The script will produce names continuously until a signal causes it to exit.
+    Pipe the output to head(1) to control the number of names generated.
+
+Exit codes:
+
+     0 -- Ok.
+     1 -- Unknown error.
+    ${EX_USAGE} -- Invalid syntax.
+
+EOF
+
+#
+# Functions
+#
+
+# Prints a letter from a wordlist.
+#
+letter() {
+
+    echo -n "$(shuf -n1)"
+
+}
+
+# Prints a letter to start the name with.
+#
+initial() {
+
+    cat "${initial_vowels}" "${initial_consonants}" | letter
+
+}
+
+# Prints a vowel.
+#
+vowel() {
+
+    letter < "${vowels}"
+
+}
+
+# Prints one consonant.
+#
+consonant() {
+
+    letter < "${consonants}"
+
+}
+
+# Prints one or multiple consonants.
+#
+consonants() {
+
+    if [[ $(shuf -n1 <<< $'0\n1\n2\n3') -ne 0 || ! -f ${multi_consonants} ]]
+    then
+        consonant
+    else
+        letter < "${multi_consonants}"
+    fi
+
+}
+
+#
+# Traps
+#
+
+# Exit with exit code 1 when something goes wrong.
+#
+trap 'exit 1' err
+
+#
+# Main routine
+#
+
+if ! [[ -z ${1} || ${1} =~ ^[a-zA-Z]$ ]]
+then
+    echo "${help}"
+    exit "${EX_USAGE}"
+fi
+
+while :
+do
+    initial="${1:-"$(initial)"}"
+    n=$(shuf -n1 <<< $'5\n6')
+    i=0
+
+    echo -n "${initial}"
+    ((i++)) || :
+
+    if [[ ${initial} =~ ^[aeiouAEIOU]$ ]]
+    then
+        consonants
+        ((i++)) || :
+    fi
+
+    for ((; i < n - 2; i+=2))
+    do
+        vowel
+        consonants
+    done
+
+    if [[ $i -ne $n ]]
+    then
+        vowel
+    fi
+
+    echo
+done
